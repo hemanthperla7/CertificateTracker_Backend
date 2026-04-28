@@ -43,12 +43,15 @@ public class JwtFilter extends OncePerRequestFilter {
                 User user = userRepository.findByEmail(email).orElse(null);
 
                 if (user != null) {
+                    String role = user.getRole() == null ? "" : user.getRole();
+                    String authority = role.startsWith("ROLE_") ? role : "ROLE_" + role;
+
                     UsernamePasswordAuthenticationToken auth =
-                            new UsernamePasswordAuthenticationToken(
-                                    user.getEmail(),
-                                    null,
-                                    List.of(() -> "ROLE_" + user.getRole()) // ✅ FIXED
-                            );
+                        new UsernamePasswordAuthenticationToken(
+                            user.getEmail(),
+                            null,
+                            List.of(() -> authority)
+                        );
 
                     SecurityContextHolder.getContext().setAuthentication(auth);
                 }

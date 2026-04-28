@@ -28,8 +28,6 @@ public class CertificationServiceImpl implements CertificationService {
     private final UserRepository userRepository;
     private final NotificationService notificationService;
 
-    private final String uploadDir = "uploads/";
-
     @Override
     public CertificationResponseDto addCertification(CertificationRequestDto dto) {
 

@@ -17,11 +17,10 @@ public interface CertificationRepository
 	long countByUserIdAndExpiryDateAfter(Long userId, LocalDate date);
 
 	long countByUserIdAndExpiryDateBetween(Long userId, LocalDate start, LocalDate end);
+	
 	Page<Certification> findByUserId(Long userId, Pageable pageable);
 
-	Page<Certification> findByUserIdAndTitleContainingIgnoreCase(
-	        Long userId, String title, Pageable pageable);
+	Page<Certification> findByUserIdAndTitleContainingIgnoreCase(Long userId, String title, Pageable pageable);
 
-	Page<Certification> findByUserIdAndStatus(
-	        Long userId, String status, Pageable pageable);
+	Page<Certification> findByUserIdAndStatus(Long userId, String status, Pageable pageable);
 }

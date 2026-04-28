@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import com.project.dto.CertificationRequestDto;
 import com.project.dto.CertificationResponseDto;
@@ -27,6 +29,8 @@ import org.springframework.data.domain.Sort;
 @RequiredArgsConstructor
 public class NotificationServiceImpl implements NotificationService {
 
+    private static final Logger logger = LoggerFactory.getLogger(NotificationServiceImpl.class);
+    
     private final NotificationRepository notificationRepository;
     private final UserRepository userRepository;
     private final EmailService emailService;
@@ -114,6 +118,7 @@ public class NotificationServiceImpl implements NotificationService {
                     ? DeliveryChannel.IN_APP
                     : DeliveryChannel.valueOf(dto.getChannel().toUpperCase());
         } catch (Exception e) {
+            logger.error("❌ Invalid channel type: " + dto.getChannel());
             throw new RuntimeException("Invalid channel type");
         }
 
@@ -122,7 +127,7 @@ public class NotificationServiceImpl implements NotificationService {
                 ? dto.getTitle() + ": " + dto.getMessage()
                 : dto.getMessage();
 
-        // ✅ Save notification
+        // ✅ Save notification (always save, regardless of email status)
         Notification notification = Notification.builder()
                 .user(user)
                 .title(dto.getTitle())
@@ -134,21 +139,29 @@ public class NotificationServiceImpl implements NotificationService {
                 .build();
 
         notificationRepository.save(notification);
+        logger.info("✅ Notification saved to database. ID: " + notification.getId());
 
         boolean emailSent = false;
 
-        // ✅ Clean email logic
+        // ✅ Send email (non-blocking, errors logged not thrown)
         if (channel == DeliveryChannel.EMAIL) {
             try {
-                String body = "Hello " + user.getName() + ",\n\n" +
-                        finalMessage + "\n\nRegards,\nAdmin";
+                // ✅ Validate email address
+                if (user.getEmail() == null || user.getEmail().isEmpty()) {
+                    logger.warn("⚠️ User " + user.getId() + " has no email address. Email not sent.");
+                } else {
+                    String body = "Hello " + (user.getName() != null ? user.getName() : "User") + ",\n\n" +
+                            finalMessage + "\n\nRegards,\nAdmin Team";
 
-                emailService.sendEmail(user.getEmail(), dto.getTitle(), body);
-                emailSent = true;
-
+                    logger.info("📧 Attempting to send email to: " + user.getEmail());
+                    emailService.sendEmail(user.getEmail(), dto.getTitle() != null ? dto.getTitle() : "Notification", body);
+                    emailSent = true;
+                    logger.info("✅ Email sent successfully to: " + user.getEmail());
+                }
             } catch (Exception e) {
-                e.printStackTrace(); 
-                throw new RuntimeException("Email failed: " + e.getMessage());
+                logger.error("❌ Failed to send email to " + user.getEmail() + ": " + e.getMessage(), e);
+                // ✅ DO NOT RETHROW - notification is already saved, email failure shouldn't block it
+                emailSent = false;
             }
         }
 
@@ -156,38 +169,59 @@ public class NotificationServiceImpl implements NotificationService {
         response.put("success", true);
         response.put("notificationId", notification.getId());
         response.put("emailSent", emailSent);
+        response.put("message", "Notification processed successfully");
 
         return response;
     }
+
     @Override
     public Map<String, Object> sendBulkNotification(NotificationBulkRequestDto dto) {
 
         // ✅ SAFETY CHECK (VERY IMPORTANT)
         if (dto.getUserIds() == null || dto.getUserIds().isEmpty()) {
+            logger.error("❌ userIds list is null or empty");
             throw new RuntimeException("userIds cannot be null or empty");
         }
 
         int successCount = 0;
+        int failCount = 0;
+        StringBuilder failedUserIds = new StringBuilder();
 
         for (Long userId : dto.getUserIds()) {
 
-            if (userId == null) continue; // ✅ extra safety
+            if (userId == null) {
+                logger.warn("⚠️ Skipping null user ID");
+                continue;
+            }
 
-            NotificationRequestDto singleDto = new NotificationRequestDto();
-            singleDto.setUserId(userId);
-            singleDto.setTitle(dto.getTitle());
-            singleDto.setMessage(dto.getMessage());
-            singleDto.setChannel(dto.getChannel());
-            singleDto.setSenderId(dto.getSenderId());
+            try {
+                NotificationRequestDto singleDto = new NotificationRequestDto();
+                singleDto.setUserId(userId);
+                singleDto.setTitle(dto.getTitle());
+                singleDto.setMessage(dto.getMessage());
+                singleDto.setChannel(dto.getChannel());
+                singleDto.setSenderId(dto.getSenderId());
 
-            sendNotification(singleDto); // 🔥 reuse logic
-            successCount++;
+                sendNotification(singleDto);
+                successCount++;
+                logger.info("✅ Notification sent to user: " + userId);
+            } catch (Exception e) {
+                failCount++;
+                failedUserIds.append(userId).append(", ");
+                logger.error("❌ Failed to send notification to user " + userId + ": " + e.getMessage());
+            }
         }
 
         Map<String, Object> response = new HashMap<>();
         response.put("success", true);
-        response.put("totalSent", successCount);
+        response.put("totalRequested", dto.getUserIds().size());
+        response.put("successCount", successCount);
+        response.put("failCount", failCount);
+        if (failCount > 0) {
+            response.put("failedUserIds", failedUserIds.toString().replaceAll(", $", ""));
+        }
 
+        logger.info("📊 Bulk notification summary - Success: " + successCount + ", Failed: " + failCount);
         return response;
     }
 }

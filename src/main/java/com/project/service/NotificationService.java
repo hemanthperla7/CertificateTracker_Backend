@@ -3,8 +3,6 @@ package com.project.service;
 import java.util.List;
 import java.util.Map;
 
-import com.project.dto.CertificationRequestDto;
-import com.project.dto.CertificationResponseDto;
 import com.project.dto.NotificationBulkRequestDto;
 import com.project.dto.NotificationRequestDto;
 import com.project.dto.NotificationResponseDto;

@@ -31,6 +31,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                     .requestMatchers("/api/auth/**").permitAll()
                     .requestMatchers("/api/notifications/**").permitAll() // 🔥 FIX HERE
+                    .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                     .requestMatchers("/api/files/**").authenticated()
                     .requestMatchers("/api/users").hasRole("ADMIN")
                     .requestMatchers("/api/users/**").hasRole("ADMIN")
@@ -40,7 +41,6 @@ public class SecurityConfig {
             .httpBasic(httpBasic -> httpBasic.disable())
             .formLogin(form -> form.disable())
 
-            // ⚠️ IMPORTANT: keep JWT filter but it won’t block permitted APIs
             .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
